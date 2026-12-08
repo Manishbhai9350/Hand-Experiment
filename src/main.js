@@ -11,11 +11,15 @@ import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { createHandMaterial } from "./material/hand.material";
 import { Pane } from "tweakpane";
 import gsap from "gsap";
+import {
+  BufferGeometryUtils,
+  GeometryUtils,
+} from "three/examples/jsm/Addons.js";
+import { createDualLayerTriangleGeometry } from "./utils/geometry";
 
 const canvas = document.querySelector("canvas");
 
-const pane = new Pane({
-});
+const pane = new Pane({});
 // pane.hidden = true;
 
 // ---------- Scene ----------
@@ -106,11 +110,17 @@ loader.load(
     hand = gltf.scene;
 
     hand.traverse((child) => {
-      if (child.isMesh) child.material = handMaterial;
+      if (child.isMesh) {
+        child.geometry = createDualLayerTriangleGeometry(child.geometry);
+        child.material = handMaterial;
+      }
       if (child.isSkinnedMesh) child.frustumCulled = false;
     });
 
     scene.add(hand);
+
+    console.clear();
+    console.log(hand);
 
     // ---------- Copy GLB camera to yours ----------
     const glbCamera = gltf.cameras?.[0];
@@ -192,9 +202,11 @@ loader.load(
 
     const groups = splitByFinger(unfoldClip);
     const presentFingers = INTRO.fingerOrder.filter((k) => groups[k]);
-    console.log("unfold groups:", Object.keys(groups));
+    // console.log("unfold groups:", Object.keys(groups));
     if (!presentFingers.length) {
-      console.warn("No finger bones matched by name; unfold plays as one block.");
+      console.warn(
+        "No finger bones matched by name; unfold plays as one block.",
+      );
     }
 
     const parts = Object.entries(groups).map(([name, tracks]) => {
@@ -322,7 +334,11 @@ loader.load(
     // The rim appears first, as a ghostly outline
     tl.to(
       u.uFresnelIntensity,
-      { value: rest.fresnel, duration: INTRO.revealDuration * 0.7, ease: "power2.out" },
+      {
+        value: rest.fresnel,
+        duration: INTRO.revealDuration * 0.7,
+        ease: "power2.out",
+      },
       T0 + 0.2,
     );
 
@@ -348,7 +364,11 @@ loader.load(
     // Bloom builds, flares as the last finger opens, then settles
     tl.to(
       bloomPass,
-      { strength: rest.bloom * 0.6, duration: unfoldStart, ease: "power1.inOut" },
+      {
+        strength: rest.bloom * 0.6,
+        duration: unfoldStart,
+        ease: "power1.inOut",
+      },
       0,
     );
     tl.to(
@@ -367,20 +387,32 @@ loader.load(
     );
 
     // Frame opens up, grain settles
-    tl.to(fu.uVignette, { value: rest.vignette, duration: total, ease: "power2.inOut" }, 0.3);
-    tl.to(fu.uGrain, { value: rest.grain, duration: total, ease: "power1.out" }, 0.3);
+    tl.to(
+      fu.uVignette,
+      { value: rest.vignette, duration: total, ease: "power2.inOut" },
+      0.3,
+    );
+    tl.to(
+      fu.uGrain,
+      { value: rest.grain, duration: total, ease: "power1.out" },
+      0.3,
+    );
 
     // Mouse follow and idle breathing fade in as the intro finishes
-    tl.to(state.mouseWeight, { value: 1, duration: 2.0, ease: "power2.inOut" }, unfoldEnd - 0.4);
+    tl.to(
+      state.mouseWeight,
+      { value: 1, duration: 2.0, ease: "power2.inOut" },
+      unfoldEnd - 0.4,
+    );
     tl.add(() => {
       state.introDone = true;
     }, unfoldEnd);
   },
   (progress) => {
-    if (progress.total)
-      console.log(
-        `Loading: ${((progress.loaded / progress.total) * 100).toFixed(0)}%`,
-      );
+    // if (progress.total)
+    //   console.log(
+    //     `Loading: ${((progress.loaded / progress.total) * 100).toFixed(0)}%`,
+    //   );
   },
   (error) => console.error("Error loading model:", error),
 );
@@ -460,9 +492,24 @@ composer.addPass(finalPass);
 
 // ---------- Post-processing controls ----------
 const fx = pane.addFolder({ title: "Post Processing", expanded: false });
-fx.addBinding(bloomPass, "strength", { label: "Bloom Strength", min: 0, max: 3, step: 0.01 });
-fx.addBinding(bloomPass, "radius", { label: "Bloom Radius", min: 0, max: 1.5, step: 0.01 });
-fx.addBinding(bloomPass, "threshold", { label: "Bloom Threshold", min: 0, max: 1, step: 0.01 });
+fx.addBinding(bloomPass, "strength", {
+  label: "Bloom Strength",
+  min: 0,
+  max: 3,
+  step: 0.01,
+});
+fx.addBinding(bloomPass, "radius", {
+  label: "Bloom Radius",
+  min: 0,
+  max: 1.5,
+  step: 0.01,
+});
+fx.addBinding(bloomPass, "threshold", {
+  label: "Bloom Threshold",
+  min: 0,
+  max: 1,
+  step: 0.01,
+});
 fx.addBinding(bloomPass.highPassUniforms.smoothWidth, "value", {
   label: "Bloom Softness",
   min: 0.01,
@@ -475,8 +522,18 @@ fx.addBinding(finalPass.uniforms.uAberration, "value", {
   max: 0.02,
   step: 0.0001,
 });
-fx.addBinding(finalPass.uniforms.uGrain, "value", { label: "Grain", min: 0, max: 0.3, step: 0.001 });
-fx.addBinding(finalPass.uniforms.uVignette, "value", { label: "Vignette", min: 0, max: 1.5, step: 0.01 });
+fx.addBinding(finalPass.uniforms.uGrain, "value", {
+  label: "Grain",
+  min: 0,
+  max: 0.3,
+  step: 0.001,
+});
+fx.addBinding(finalPass.uniforms.uVignette, "value", {
+  label: "Vignette",
+  min: 0,
+  max: 1.5,
+  step: 0.01,
+});
 
 // ---------- Resize ----------
 window.addEventListener("resize", () => {
@@ -499,7 +556,7 @@ function updateHand(delta, elapsed) {
   // Move along the camera's up axis, so "up" always means up on screen
   camUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
 
-  const w = state.mouseWeight.value * .01;
+  const w = state.mouseWeight.value * 0.01;
   const offset =
     (mouse.current * handSize * MOUSE.range +
       Math.sin(elapsed * IDLE.speed) * handSize * IDLE.float) *

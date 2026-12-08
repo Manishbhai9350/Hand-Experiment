@@ -4,19 +4,50 @@ const vertexShader = /* glsl */ `
   #include <common>
   #include <skinning_pars_vertex>
 
+  attribute vec3 aCenter;
+  attribute float aLayer;
+
+  uniform float uTime;
+  uniform float uReveal; // 0 = lifted/scattered above, 1 = settled on hand
+
   varying vec2 vUv;
   varying vec3 vNormal;
   varying vec3 vViewDir;
   varying float vViewZ;
+  varying float vLayer;
+
+  float hash13(vec3 p) {
+    p = fract(p * 0.1031);
+    p += dot(p, p.yzx + 33.33);
+    return fract((p.x + p.y) * p.z);
+  }
 
   void main() {
     vUv = uv;
+    vLayer = aLayer;
 
     #include <beginnormal_vertex>
     #include <skinbase_vertex>
     #include <skinnormal_vertex>
     #include <defaultnormal_vertex>
+
     #include <begin_vertex>
+
+    if (aLayer > 0.5) {
+      float rnd = hash13(aCenter);
+      float settle = smoothstep(0.0, 1.0, uReveal);
+      float lift = 1.0 - settle;
+
+      // Slight per-triangle scale & outward/upward offset during reveal
+      float triScale = mix(0.35, 1.0, settle);
+      transformed = aCenter + (transformed - aCenter) * triScale;
+
+      vec3 outDir = normalize(objectNormal + vec3(0.0, 0.35, 0.0) + vec3(1e-5));
+      float floatWave = sin(uTime * 2.5 + rnd * 6.2831) * 0.008;
+      // transformed += outDir * (lift * (0.04 + rnd * 0.04) + floatWave * lift);
+      transformed += outDir * -.1;
+    }
+
     #include <skinning_vertex>
     #include <project_vertex>
 
