@@ -19,3 +19,50 @@ main canvas {
   width:100%;
   height:100%;
 }
+
+
+.hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding: clamp(24px, 5vw, 64px);
+  z-index: 10;
+  color: rgba(244, 242, 247, 0.9);
+}
+
+.hud__index {
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-size: 11px;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  opacity: 0.55;
+  margin-bottom: 12px;
+}
+
+.hud__title {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-weight: 300;
+  /* font-size: clamp(3.2rem, 8vw, 7.5rem); */
+  font-size: 4rem;
+  line-height: 0.94;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+.hud__title em {
+  font-style: italic;
+  font-weight: 300;
+}
+
+.hud__sub {
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-weight: 300;
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  opacity: 0.65;
+  max-width: 34ch;
+  margin-top: 18px;
+}

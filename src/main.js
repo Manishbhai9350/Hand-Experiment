@@ -11,16 +11,13 @@ import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { createHandMaterial } from "./material/hand.material";
 import { Pane } from "tweakpane";
 import gsap from "gsap";
-import { createDualLayerTriangleGeometry } from "./utils/geometry";
 
 const canvas = document.querySelector("canvas");
-
 const pane = new Pane({});
-// pane.hidden = true;
 
 // ---------- Scene ----------
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x000000);
+scene.background = new THREE.Color(0x111111);
 
 // ---------- Camera ----------
 const camera = new THREE.PerspectiveCamera(
@@ -44,94 +41,38 @@ controls.enableDamping = true;
 controls.dampingFactor = 0.05;
 
 // ---------- Lights ----------
-const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
-scene.add(ambientLight);
-
+scene.add(new THREE.AmbientLight(0xffffff, 0.6));
 const dirLight = new THREE.DirectionalLight(0xffffff, 2);
 dirLight.position.set(3, 5, 4);
 scene.add(dirLight);
 
 // ---------- Tunables ----------
 const INTRO = {
-  start: 0.3, // seconds before the hand starts moving
+  start: 0.3,
   revealDuration: 3.4,
-  revealEase: "power3.out", // fast arrival, long soft landing
-  unfoldOverlap: 0.5, // unfold starts at this fraction of the reveal (lower = more overlap)
+  revealEase: "power3.out",
+  unfoldOverlap: 0.5,
   unfoldDuration: 2.2,
   unfoldEase: "power2.inOut",
-  fingerStagger: 0.14, // seconds between fingers (set 0 if your clip already staggers them)
-  fingerOrder: ["index", "middle", "ring", "pinky", "thumb"], // front finger first
+  fingerStagger: 0.14,
+  fingerOrder: ["index", "middle", "ring", "pinky", "thumb"],
 };
-const MOUSE = { range: 0.035, smoothing: 3.5 }; // range = fraction of hand size
-const IDLE = { curl: 0.03, float: 0.004, speed: 0.7 }; // subtle "breathing"
+const IDLE = { curl: 0.03, float: 0.004, speed: 0.7 };
 
-// ---------- Model & Raycaster ----------
+// ---------- Model & Animation ----------
 let hand = null;
 let mixer = null;
 let revealAction = null;
 let fingerActions = [];
-let handBase = new THREE.Vector3();
+const handBase = new THREE.Vector3();
 let handSize = 1;
-const clock = new THREE.Clock();
+const timer = new THREE.Timer();
 
-const state = { introDone: false, mouseWeight: { value: 0 } };
-const mouse = { target: 0, current: 0 };
+const state = { introDone: false, idleWeight: { value: 0 } };
 const camUp = new THREE.Vector3();
 
-const raycaster = new THREE.Raycaster();
-const pointerNDC = new THREE.Vector2(-99, -99);
-let pointerActive = false;
-const raycastTargets = [];
+const handMaterial = createHandMaterial({}, pane);
 
-const hitLocal = new THREE.Vector3(999, 999, 999);
-const targetHitLocal = new THREE.Vector3(999, 999, 999);
-let hitTargetStrength = 0;
-let hitCurrentStrength = 0;
-
-window.addEventListener("pointermove", (e) => {
-  mouse.target = -((e.clientY / window.innerHeight) * 2 - 1);
-
-  pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
-  pointerNDC.y = -((e.clientY / window.innerHeight) * 2 - 1);
-  pointerActive = true;
-});
-
-window.addEventListener("pointerleave", () => {
-  pointerActive = false;
-  hitTargetStrength = 0;
-});
-
-function updateRaycaster(delta) {
-  if (!hand || !pointerActive || raycastTargets.length === 0) {
-    hitTargetStrength = 0;
-  } else {
-    raycaster.setFromCamera(pointerNDC, camera);
-    const hits = raycaster.intersectObjects(raycastTargets, false);
-
-    if (hits.length > 0) {
-      targetHitLocal.copy(hits[0].point);
-      hand.worldToLocal(targetHitLocal);
-      hitTargetStrength = 1;
-    } else {
-      hitTargetStrength = 0;
-    }
-  }
-
-  const rate = 1 - Math.exp(-12 * delta);
-  hitCurrentStrength += (hitTargetStrength - hitCurrentStrength) * rate;
-
-  if (hitCurrentStrength > 0.001) {
-    hitLocal.lerp(targetHitLocal, rate);
-  }
-
-  const u = handMaterial.uniforms;
-  if (u.uHitPos && u.uHitStrength) {
-    u.uHitPos.value.copy(hitLocal);
-    u.uHitStrength.value = hitCurrentStrength;
-  }
-}
-
-// Splits a clip into one clip per finger, based on bone names in the track names
 function splitByFinger(clip) {
   const groups = {};
   clip.tracks.forEach((track) => {
@@ -145,34 +86,14 @@ function splitByFinger(clip) {
   return groups;
 }
 
-const handMaterial = createHandMaterial({}, pane);
-
 const loader = new GLTFLoader();
 loader.load(
   "/models/hand.glb",
   (gltf) => {
     hand = gltf.scene;
-    raycastTargets.length = 0;
 
     hand.traverse((child) => {
       if (child.isMesh) {
-        // Lightweight raycast proxy (visible: true so Raycaster hits it)
-        const proxyGeo = child.geometry.clone();
-        const hitMesh = new THREE.Mesh(
-          proxyGeo,
-          new THREE.MeshBasicMaterial({
-            color: 0xff0000,
-            transparent: true,
-            opacity: 0.0,
-            depthWrite: false,
-          }),
-        );
-        hitMesh.name = `${child.name || "mesh"}_raycast_proxy`;
-        child.add(hitMesh);
-        raycastTargets.push(hitMesh);
-
-        // Dual-layer triangle geometry + custom shader material
-        child.geometry = createDualLayerTriangleGeometry(child.geometry);
         child.material = handMaterial;
       }
       if (child.isSkinnedMesh) child.frustumCulled = false;
@@ -180,12 +101,8 @@ loader.load(
 
     scene.add(hand);
 
-    console.clear();
-    console.log(hand);
-
-    // ---------- Copy GLB camera to yours ----------
+    // ---------- Copy GLB camera ----------
     const glbCamera = gltf.cameras?.[0];
-
     if (glbCamera) {
       camera.position.copy(glbCamera.position);
       camera.quaternion.copy(glbCamera.quaternion);
@@ -195,28 +112,21 @@ loader.load(
         camera.far = glbCamera.far;
         camera.updateProjectionMatrix();
       }
-
-      const lookTarget = new THREE.Vector3(0, 0, -1);
-      lookTarget.applyQuaternion(glbCamera.quaternion);
-      lookTarget.add(glbCamera.position);
-      // controls.target.copy(lookTarget);
       controls.update();
     }
 
-    // ---------- Measure the hand (rest geometry, before any animation) ----------
+    // ---------- Measure the hand ----------
     hand.updateMatrixWorld(true);
     const box = new THREE.Box3();
     hand.traverse((c) => {
-      if (c.isMesh && !c.name.endsWith("_raycast_proxy")) {
+      if (c.isMesh) {
         c.geometry.computeBoundingBox();
         box.union(c.geometry.boundingBox.clone().applyMatrix4(c.matrixWorld));
       }
     });
-    handSize = box.getSize(new THREE.Vector3()).length();
+    handSize = box.getSize(new THREE.Vector3()).length() || 1;
+    hand.position.z -= 4
     handBase.copy(hand.position);
-    const camDistance = camera.position.distanceTo(
-      box.getCenter(new THREE.Vector3()),
-    );
 
     // ---------- Clips ----------
     mixer = new THREE.AnimationMixer(hand);
@@ -238,14 +148,6 @@ loader.load(
       return;
     }
 
-    const revealTracks = new Set(revealClip.tracks.map((t) => t.name));
-    const shared = unfoldClip.tracks
-      .filter((t) => revealTracks.has(t.name))
-      .map((t) => t.name);
-    if (shared.length) {
-      console.warn("hand_reveal and hand_unfold both animate:", shared);
-    }
-
     const makeAction = (clip) => {
       const a = mixer.clipAction(clip);
       a.setLoop(THREE.LoopOnce, 1);
@@ -260,11 +162,6 @@ loader.load(
 
     const groups = splitByFinger(unfoldClip);
     const presentFingers = INTRO.fingerOrder.filter((k) => groups[k]);
-    if (!presentFingers.length) {
-      console.warn(
-        "No finger bones matched by name; unfold plays as one block.",
-      );
-    }
 
     const parts = Object.entries(groups).map(([name, tracks]) => {
       const clip = new THREE.AnimationClip(
@@ -290,7 +187,6 @@ loader.load(
       fresnel: u.uFresnelIntensity.value,
       gradStart: u.uGradientStart.value,
       fov: camera.fov,
-      camPos: camera.position.clone(),
     };
 
     renderer.toneMappingExposure = 0;
@@ -303,7 +199,7 @@ loader.load(
     camera.updateProjectionMatrix();
     controls.enabled = false;
 
-    // ---------- Intro timeline (plays once) ----------
+    // ---------- Intro timeline ----------
     const T0 = INTRO.start;
     const unfoldStart = T0 + INTRO.revealDuration * INTRO.unfoldOverlap;
 
@@ -353,7 +249,6 @@ loader.load(
       { toneMappingExposure: rest.exposure, duration: 2.0, ease: "power2.out" },
       0.1,
     );
-
     tl.to(
       camera,
       {
@@ -364,7 +259,6 @@ loader.load(
       },
       0,
     );
-
     tl.to(
       u.uFresnelIntensity,
       {
@@ -374,13 +268,11 @@ loader.load(
       },
       T0 + 0.2,
     );
-
     tl.to(
       fu.uAberration,
       { value: rest.aberration, duration: 1.8, ease: "power2.inOut" },
       T0 + 0.6,
     );
-
     tl.to(
       u.uGradientStart,
       {
@@ -390,7 +282,6 @@ loader.load(
       },
       unfoldStart + 0.2,
     );
-
     tl.to(
       bloomPass,
       {
@@ -414,7 +305,6 @@ loader.load(
       { strength: rest.bloom, duration: 1.8, ease: "power3.out" },
       unfoldEnd,
     );
-
     tl.to(
       fu.uVignette,
       { value: rest.vignette, duration: total, ease: "power2.inOut" },
@@ -425,9 +315,8 @@ loader.load(
       { value: rest.grain, duration: total, ease: "power1.out" },
       0.3,
     );
-
     tl.to(
-      state.mouseWeight,
+      state.idleWeight,
       { value: 1, duration: 2.0, ease: "power2.inOut" },
       unfoldEnd - 0.4,
     );
@@ -490,7 +379,6 @@ const FinalShader = {
 const composer = new EffectComposer(renderer);
 composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 composer.setSize(window.innerWidth, window.innerHeight);
-
 composer.addPass(new RenderPass(scene, camera));
 
 const bloomPass = new UnrealBloomPass(
@@ -555,28 +443,22 @@ fx.addBinding(finalPass.uniforms.uVignette, "value", {
 
 // ---------- Resize ----------
 window.addEventListener("resize", () => {
+  const dpr = Math.min(window.devicePixelRatio, 2);
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(dpr);
   composer.setSize(window.innerWidth, window.innerHeight);
-  composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  composer.setPixelRatio(dpr);
 });
 
-// ---------- Mouse follow + idle ----------
-function updateHand(delta, elapsed) {
+// ---------- Idle ----------
+function updateHand(elapsed) {
   if (!hand) return;
 
-  mouse.current +=
-    (mouse.target - mouse.current) * (1 - Math.exp(-MOUSE.smoothing * delta));
-
   camUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
-
-  const w = state.mouseWeight.value * 0.01;
-  const offset =
-    (mouse.current * handSize * MOUSE.range +
-      Math.sin(elapsed * IDLE.speed) * handSize * IDLE.float) *
-    w;
+  const w = state.idleWeight.value * 0.01;
+  const offset = Math.sin(elapsed * IDLE.speed) * handSize * IDLE.float * w;
   hand.position.copy(handBase).addScaledVector(camUp, offset);
 
   if (state.introDone) {
@@ -591,21 +473,17 @@ function updateHand(delta, elapsed) {
 function animate() {
   requestAnimationFrame(animate);
 
-  const delta = clock.getDelta();
-  const elapsed = clock.elapsedTime;
+  timer.update();
+  const delta = Math.min(timer.getDelta(), 0.05);
+  const elapsed = timer.getElapsed();
 
-  updateHand(delta, elapsed);
+  updateHand(elapsed);
   if (mixer) mixer.update(delta);
-  updateRaycaster(delta);
 
-  if (handMaterial.uniforms.uTime) {
-    handMaterial.uniforms.uTime.value = elapsed;
-  }
+  handMaterial.uniforms.uTime.value = elapsed;
   finalPass.uniforms.uTime.value += delta;
 
   controls.update();
-
-  renderer.render(scene,camera)
-  // composer.render();
+  composer.render();
 }
 animate();
