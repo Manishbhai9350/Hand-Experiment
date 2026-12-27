@@ -19,10 +19,13 @@ uniform sampler2D tDiffuse;
       float b = texture2D(tDiffuse, vUv - offset).b;
       vec3 color = vec3(r, g, b);
 
+      float vignette = clamp(1.0 - smoothstep(0.35, 0.8, dist) * uVignette,0.0,1.0);
+
       color *= 1.0 - smoothstep(0.35, 0.95, dist) * uVignette;
 
       float n = hash(vUv * 1000.0 + fract(uTime) * 100.0) - 0.5;
       color += n * uGrain;
 
-      gl_FragColor = vec4(color, 1.0);
+      vec3 base = vec3(.045);
+      gl_FragColor = vec4(color * .955 + base * vignette, 1.0);
     }

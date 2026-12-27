@@ -13,6 +13,10 @@ import PostVertex from "./postprocessing/shaders/vertex.glsl";
 import PostFragment from "./postprocessing/shaders/fragment.glsl";
 import { Pane } from "tweakpane";
 import gsap from "gsap";
+import { SplitText } from "gsap/SplitText";
+
+
+gsap.registerPlugin(SplitText)
 
 const canvas = document.querySelector("canvas");
 const pane = new Pane({});
