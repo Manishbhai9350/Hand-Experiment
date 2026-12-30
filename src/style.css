@@ -30,6 +30,7 @@ main canvas {
   justify-content: flex-start;
   padding: clamp(24px, 5vw, 64px);
   color: rgba(244, 242, 247, 0.9);
+  display:none;
 }
 
 .hud__index {
