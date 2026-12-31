@@ -15,6 +15,7 @@ import { Pane } from "tweakpane";
 import gsap from "gsap";
 import { SplitText } from "gsap/SplitText";
 import { HandScene } from "./scenes/hands";
+import { GPGPUMouse } from "./mouse/mouse";
 
 gsap.registerPlugin(SplitText);
 
@@ -24,8 +25,9 @@ pane.hidden = true;
 
 // ---------- Renderer ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, canvas });
+const initialDpr = Math.min(window.devicePixelRatio, 2);
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(initialDpr);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
@@ -37,6 +39,14 @@ const scenes = [];
 const FinalShader = {
   uniforms: {
     tDiffuse: { value: null },
+    uComputed: { value: null },
+    uResolution: {
+      value: new THREE.Vector2(
+        window.innerWidth * initialDpr,
+        window.innerHeight * initialDpr,
+      ),
+    },
+    uCellSize: { value: 28.0 },
     uTime: { value: 0 },
     uAberration: { value: 0.0 },
     uGrain: { value: 0.15 },
@@ -50,7 +60,7 @@ const handScene = new HandScene({ pane, finalPass: FinalShader, renderer });
 scenes.push(handScene);
 
 const composer = new EffectComposer(renderer);
-composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+composer.setPixelRatio(initialDpr);
 composer.setSize(window.innerWidth, window.innerHeight);
 composer.addPass(
   new RenderPass(scenes[CurrentScene].scene, scenes[CurrentScene].camera),
@@ -97,6 +107,12 @@ fx.addBinding(bloomPass.highPassUniforms.smoothWidth, "value", {
   max: 1,
   step: 0.01,
 });
+fx.addBinding(finalPass.uniforms.uCellSize, "value", {
+  label: "Vector Cell Size",
+  min: 10,
+  max: 80,
+  step: 1,
+});
 fx.addBinding(finalPass.uniforms.uAberration, "value", {
   label: "Aberration",
   min: 0,
@@ -119,17 +135,28 @@ fx.addBinding(finalPass.uniforms.uVignette, "value", {
 // ---------- Resize ----------
 window.addEventListener("resize", () => {
   const dpr = Math.min(window.devicePixelRatio, 2);
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+
+  renderer.setSize(width, height);
   renderer.setPixelRatio(dpr);
-  composer.setSize(window.innerWidth, window.innerHeight);
+
+  composer.setSize(width, height);
   composer.setPixelRatio(dpr);
+
+  bloomPass.resolution.set(width, height);
+  finalPass.uniforms.uResolution.value.set(width * dpr, height * dpr);
 });
 
 const timer = new THREE.Timer();
 
-handScene.AnimateIn({ bloomPass });
+// handScene.AnimateIn({ bloomPass });
+
+const OnCompute = (computed) => {
+  finalPass.uniforms.uComputed.value = computed;
+};
+
+const MouseSim = GPGPUMouse({ renderer, onCompute: OnCompute });
 
 // ---------- Loop ----------
 function animate() {
@@ -144,6 +171,8 @@ function animate() {
       scene.update(delta, elapsed);
     }
   });
+
+  MouseSim.update(delta);
 
   finalPass.uniforms.uTime.value += delta;
 
