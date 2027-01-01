@@ -1,7 +1,10 @@
 import * as THREE from "three";
 import SimulationShader from "./shaders/simulation.glsl";
 
-export function GPGPUMouse({ renderer = new THREE.WebGLRenderer(), onCompute}) {
+export function GPGPUMouse({
+  renderer = new THREE.WebGLRenderer(),
+  onCompute,
+}) {
   const OrthoCamera = new THREE.OrthographicCamera(-1, 1, 1, -1);
 
   OrthoCamera.position.z = 5;
@@ -11,16 +14,16 @@ export function GPGPUMouse({ renderer = new THREE.WebGLRenderer(), onCompute}) {
   scene.add(OrthoCamera);
 
   let CurrentMouse = {
-    x: 0,
-    y: 0,
+    x: 0.5,
+    y: 0.5,
   };
   let TargetMouse = {
-    x: 0,
-    y: 0,
+    x: 0.51,
+    y: 0.51,
   };
   let PrevMouse = {
-    x: 0,
-    y: 0,
+    x: 0.49,
+    y: 0.49,
   };
 
   const Sim_Width = 512;
@@ -37,7 +40,8 @@ export function GPGPUMouse({ renderer = new THREE.WebGLRenderer(), onCompute}) {
     uniforms: {
       uMouse: { value: new THREE.Vector2(CurrentMouse.x, CurrentMouse.y) },
       uPrevMouse: { value: new THREE.Vector2(PrevMouse.x, PrevMouse.y) },
-      uComputed: { value:null }
+      uComputed: { value: null },
+      uResolution: { value: [Sim_Width, Sim_Height] },
     },
     vertexShader: /* glsl */ `
     
@@ -95,10 +99,11 @@ export function GPGPUMouse({ renderer = new THREE.WebGLRenderer(), onCompute}) {
 
     UpdatedRT = CurrentRT == "A" ? RTA : RTB;
 
-    if(onCompute) {
-      onCompute(UpdatedRT.texture)
+    if (onCompute) {
+      onCompute(UpdatedRT.texture);
       RenderMaterial.uniforms.uComputed.value = UpdatedRT.texture;
     }
+
 
     CurrentRT = CurrentRT == "A" ? "B" : "A";
   };

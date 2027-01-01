@@ -90,4 +90,5 @@ void main() {
   finalColor += vec3(1.0, 0.92, 0.65) * arrowMask;
 
   gl_FragColor = vec4(finalColor, 1.0);
+  gl_FragColor = vec4(computedRaw.r,computedRaw.gb * 2.0 - 1.0,1.0);
 }

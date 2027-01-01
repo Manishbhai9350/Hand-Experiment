@@ -1,8 +1,10 @@
 uniform vec2 uMouse;
+uniform vec2 uResolution;
 uniform vec2 uPrevMouse;
 // uniform float uRadius;      // e.g. 0.08 in UV units
 // uniform float uSoftness;    // e.g. 0.02 for feathering (0.0 = hard edge)
 uniform sampler2D uComputed;
+uniform float uOnce;
 
 varying vec2 vUv;
 
@@ -29,13 +31,15 @@ void main() {
     float uRadius = .01;      // e.g. 0.08 in UV units
     float uSoftness = .1; 
     float dist = CapsuleSDF(vUv, uMouse, uPrevMouse);
+    
+    vec2 InvRes = 1.0 / uResolution;
 
     // 1.0 inside uRadius, 0.0 outside (uRadius + uSoftness)
     float brush = 1.0 - smoothstep(uRadius, uRadius + max(uSoftness, 1e-5), dist);
 
     // Optional: keep previous frame accumulation without overwriting smaller strokes
     vec4 prev = texture2D(uComputed, vUv);
-    float outVal = max(brush, prev.r * .98); // or mix(prev, 1.0, brush) for buildup
+    float outVal = max(brush, prev.r); // or mix(prev, 1.0, brush) for buildup
 
     vec2 delta = uMouse - uPrevMouse;
     float speed = length(delta);
@@ -56,5 +60,21 @@ void main() {
 
     vec2 encodedPerp = perp * 0.5 + 0.5;
     vec2 outDir = mix(prev.gb, encodedPerp.rg, brush);
+
+
+    // All 8 Neighbouring Pixels;
+    vec4 nx = texture2D(uComputed,vUv - vec2(InvRes.x,0.0));
+    vec4 px = texture2D(uComputed,vUv + vec2(InvRes.x,0.0));
+    vec4 py = texture2D(uComputed,vUv + vec2(0.0,InvRes.y));
+    vec4 ny = texture2D(uComputed,vUv - vec2(0.0,InvRes.y));
+    vec4 bl = texture2D(uComputed,vUv - vec2(InvRes.x,InvRes.y));
+    vec4 tl = texture2D(uComputed,vUv + vec2(-InvRes.x,InvRes.y));
+    vec4 br = texture2D(uComputed,vUv + vec2(InvRes.x,-InvRes.y));
+    vec4 tr = texture2D(uComputed,vUv + vec2(InvRes.x,InvRes.y));
+
+
+
+
+
     gl_FragColor = vec4(outVal, outDir * step(.1,outVal), 1.0);
 }
